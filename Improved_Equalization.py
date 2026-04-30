@@ -5,6 +5,8 @@ from typing import Optional
 import numpy as np
 from numpy.typing import NDArray
 
+__all__ = ["equalize_image"]
+
 
 def equalize_image(
     bw_image: NDArray[np.uint8],
@@ -61,6 +63,8 @@ def equalize_image(
     Ta_U1 = counts[T:T_u].sum() / float(T_u - T_float)
     Ta_U2 = counts[T_u:L].sum() / float(L - T_u)
 
+    # Condition is verbatim from the paper; median of positive counts is always
+    # >= 0 so the mean fallback never fires in practice.
     T_L1 = Tm_L1 if Tm_L1 >= 0 else Ta_L1
     T_L2 = Tm_L2 if Tm_L2 >= 0 else Ta_L2
     T_U1 = Tm_U1 if Tm_U1 >= 0 else Ta_U1

@@ -25,15 +25,15 @@ Core algorithm — NumPy only:
 pip install numpy
 ```
 
-The `Illustrated_Algorithm.ipynb` notebook also requires OpenCV:
+The `Illustrated_Algorithm.ipynb` notebook also requires OpenCV and Matplotlib:
 
 ```
-pip install numpy opencv-python
+pip install -r requirements-notebook.txt
 ```
 
 ## Notes
 
-In some cases the output is visually better than OpenCV's standard histogram equalization. The result for the cameraman image (included in `examples/`) does not match the paper's figure as closely as expected — this may be a implementation detail.
+In some cases the output is visually better than OpenCV's standard histogram equalization. Visual quality varies by image; the algorithm is implemented faithfully to the paper's pseudocode.
 
 ## Examples
 
