@@ -1,29 +1,42 @@
+from __future__ import annotations
+
+from typing import Optional
+
 import numpy as np
+from numpy.typing import NDArray
 
 
-def equalize_image(bw_image, considered_region=None):
+def equalize_image(
+    bw_image: NDArray[np.uint8],
+    considered_region: Optional[NDArray[np.bool_]] = None,
+) -> NDArray[np.uint8]:
     if not isinstance(bw_image, np.ndarray) or bw_image.ndim != 2:
         raise ValueError("bw_image must be a 2-D numpy array")
 
-    if considered_region is not None:
-        region_pixels = bw_image[considered_region]
-        intensities, counts = np.unique(region_pixels, return_counts=True)
-        g_a = np.mean(region_pixels)
-        g_d = np.std(region_pixels)
-    else:
-        intensities, counts = np.unique(bw_image, return_counts=True)
-        g_a = np.mean(bw_image)
-        g_d = np.std(bw_image)
+    # np.bincount is O(n) vs np.unique's O(n log n) sort; safe for uint8 inputs
+    pixels = bw_image[considered_region] if considered_region is not None else bw_image
+    all_counts = np.bincount(pixels.ravel(), minlength=256)
+    mask = all_counts > 0
+    intensities = np.where(mask)[0].astype(np.uint8)
+    counts = all_counts[mask]
+
+    # Derive mean and std from the histogram to avoid a second full-array scan
+    n_pixels = counts.sum()
+    g_a = float((intensities.astype(np.float64) * counts).sum() / n_pixels)
+    g_d = float(
+        np.sqrt((((intensities.astype(np.float64) - g_a) ** 2) * counts).sum() / n_pixels)
+    )
 
     L = len(intensities)
 
-    # Degenerate: all pixels identical — nothing to equalize
-    if g_a == 0 or L < 2:
+    # The algorithm needs at least 4 distinct intensity levels to form
+    # four non-empty sub-histogram regions.
+    if g_a == 0 or L < 4:
         return bw_image.copy()
 
     T_float = L * g_d / g_a
-    # Clamp T so that both left [0:T] and right [T:L] sub-histograms are non-empty
-    T = int(np.clip(round(T_float), 1, L - 1))
+    # Clamp T to [2, L-2] so each side has room for a further split
+    T = int(np.clip(round(T_float), 2, L - 2))
 
     N_left = counts[0:T].sum()
     N_right = counts[T:L].sum()
@@ -31,12 +44,12 @@ def equalize_image(bw_image, considered_region=None):
     T_l_cumsum = np.cumsum(counts[0:T])
     valid = np.where(T_l_cumsum <= N_left / 2.0)[0]
     T_l = int(valid[-1]) + 1 if len(valid) else 1
-    T_l = min(T_l, T - 1)  # keep [T_l:T] non-empty
+    T_l = int(np.clip(T_l, 1, T - 1))  # keep both [0:T_l] and [T_l:T] non-empty
 
     T_u_cumsum = np.cumsum(counts[T:L])
     valid = np.where(T_u_cumsum <= N_right / 2.0)[0]
     T_u = T + int(valid[-1]) + 1 if len(valid) else T + 1
-    T_u = min(T_u, L - 1)  # keep [T_u:L] non-empty
+    T_u = int(np.clip(T_u, T + 1, L - 1))  # keep both [T:T_u] and [T_u:L] non-empty
 
     Tm_L1 = np.median(counts[0:T_l])
     Tm_L2 = np.median(counts[T_l:T])
